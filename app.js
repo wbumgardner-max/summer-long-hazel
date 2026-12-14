@@ -16,7 +16,7 @@ const COURSE_LABEL = 'CGC';
 
 document.addEventListener('DOMContentLoaded', () => {
     // Fail closed if this script ever loads without the site switch (e.g. a stale cached page).
-    if (typeof SITE_MODE === 'undefined' || SITE_MODE === 'off') return;
+    if (typeof SITE_MODE === 'undefined' || (SITE_MODE !== 'live' && SITE_MODE !== 'archived')) return;
     initNavigation();
     initLeaderboard();
     initPayment();
@@ -71,6 +71,7 @@ function initArchivedMode() {
 
 // ==================== Shared Score Database ====================
 async function syncSharedScores(showSuccessToast = false) {
+    if (typeof SITE_MODE === 'undefined' || SITE_MODE !== 'live') return;
     try {
         const response = await fetch(`${SCORE_API_URL}?t=${Date.now()}`, { cache: 'no-store' });
         if (!response.ok) throw new Error('Could not load shared scores');
@@ -88,6 +89,7 @@ async function syncSharedScores(showSuccessToast = false) {
 }
 
 async function writeSharedScore(payload) {
+    if (typeof SITE_MODE === 'undefined' || SITE_MODE !== 'live') throw new Error('Scoring is not live');
     // Apps Script writes successfully with a simple no-cors POST. We then refresh
     // from the readable GET endpoint so every browser uses the shared sheet state.
     await fetch(SCORE_API_URL, {
@@ -479,10 +481,18 @@ function initScoreForm() {
     team2Input.addEventListener('input', validateAndPreviewResult);
 }
 
+// The admin prompts must enforce the same half-point grid as the player form.
+function readPoints(value) {
+    const text = value.trim();
+    if (!/^(?:\d+(?:\.(?:0*|50*))?|\.(?:0+|50*))$/.test(text)) return NaN;
+    const points = Number(text);
+    return points <= 20 ? points : NaN;
+}
+
 function validateAndPreviewResult() {
-    const team1Points = parseFloat(document.getElementById('team1-points-input').value) || 0;
-    const team2Points = parseFloat(document.getElementById('team2-points-input').value) || 0;
-    const total = team1Points + team2Points;
+    const team1Points = readPoints(document.getElementById('team1-points-input').value);
+    const team2Points = readPoints(document.getElementById('team2-points-input').value);
+    const total = (team1Points || 0) + (team2Points || 0);
     
     const totalDisplay = document.getElementById('total-display');
     const pointsTotal = document.getElementById('points-total');
@@ -493,7 +503,7 @@ function validateAndPreviewResult() {
     totalDisplay.textContent = total;
     
     // Validate total equals 20
-    if (total === 20) {
+    if (team1Points + team2Points === 20) {
         pointsTotal.classList.add('valid');
         pointsTotal.classList.remove('invalid');
         submitBtn.disabled = false;
@@ -557,14 +567,14 @@ async function handleScoreSubmit(e) {
     const team2Id = parseInt(document.getElementById('team2').value);
     const date = document.getElementById('match-date').value;
     
-    if (!team1Id || !team2Id) {
-        showToast('Please select both teams', 'error');
+    if (!team1Id || !team2Id || team1Id === team2Id) {
+        showToast('Please select two different teams', 'error');
         return;
     }
     
     // Get points from simplified entry
-    const team1Points = parseFloat(document.getElementById('team1-points-input').value) || 0;
-    const team2Points = parseFloat(document.getElementById('team2-points-input').value) || 0;
+    const team1Points = readPoints(document.getElementById('team1-points-input').value);
+    const team2Points = readPoints(document.getElementById('team2-points-input').value);
     
     // Validate points total 20
     if (team1Points + team2Points !== 20) {
@@ -803,11 +813,11 @@ async function editMatchScore(matchId) {
     const team2Points = prompt(`Enter points for ${team2Name}`, match.team2Points);
     if (team2Points === null) return;
 
-    const parsedTeam1Points = parseFloat(team1Points);
-    const parsedTeam2Points = parseFloat(team2Points);
+    const parsedTeam1Points = readPoints(team1Points);
+    const parsedTeam2Points = readPoints(team2Points);
 
     if (Number.isNaN(parsedTeam1Points) || Number.isNaN(parsedTeam2Points)) {
-        showToast('Please enter valid numbers for both scores', 'error');
+        showToast('Enter scores from 0 to 20 in half-point steps', 'error');
         return;
     }
 
