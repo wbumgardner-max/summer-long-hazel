@@ -4,6 +4,8 @@
 //   'live'     = full functionality: live score sync, Submit Score, Pay Entry, Admin
 // See SWITCH-ON.md to turn the site back on.
 var SITE_MODE = 'off';
+// A typo in the switch must never reopen the season.
+if (SITE_MODE !== 'live' && SITE_MODE !== 'archived') SITE_MODE = 'off';
 
 // Writes the page's data/app scripts in order, unless the site is off.
 function loadSiteScripts(sources) {
